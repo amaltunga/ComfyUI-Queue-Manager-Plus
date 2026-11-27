@@ -1,3 +1,5 @@
+import {stampSubmissionGroup} from './batch-group.js';
+
 // Keep filename sanitization and precedence in sync with nodes.py.
 export function sanitizeWorkflowName(name) {
   name = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
@@ -64,7 +66,8 @@ export function queuedWorkflowName(data, graph, workflowName) {
 export function installWorkflowNameInjection(app) {
   const apiQueuePrompt = app.api.queuePrompt;
   app.api.queuePrompt = async function(n, data, ...args) {
-    if (data.workflow) {
+    stampSubmissionGroup(data);
+    if (data?.workflow) {
       data.workflow.workflow_name = queuedWorkflowName(
         data, app.graph, app.extensionManager.workflow.activeWorkflow?.filename ?? ''
       );

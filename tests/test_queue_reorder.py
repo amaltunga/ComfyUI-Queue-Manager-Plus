@@ -400,6 +400,7 @@ def test_archive_schema_upgrade_preserves_existing_rows(monkeypatch):
         qm_db.init_schema()
         after = dict(conn.execute("SELECT * FROM queue").fetchone())
         assert after.pop("archive_order") is None
+        assert after.pop("group_id") is None
         assert after == before
 
 

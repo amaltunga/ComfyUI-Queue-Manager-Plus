@@ -59,6 +59,10 @@ A pending or archived job can show an estimate from an earlier finished run. The
 
 **Rain street** has no duration. It uses the latest finished Street scene run. **Garden path** stays blank until a Street scene job at 5 seconds has finished.
 
+### Submitted together
+
+Queue **Red bike** and **Blue kettle** in one Queue action with a batch count of 2. Both pending rows show the same short group mark, and that mark stays if they are archived. **Rain street**, queued by itself, has no mark. Jobs that were already stored before this was added have no mark.
+
 The original manual follows.
 
 # ComfyUI Queue Manager

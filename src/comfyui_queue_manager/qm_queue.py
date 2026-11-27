@@ -14,6 +14,7 @@ from .qm_db import get_conn, read_query, read_single, write_query, write_many
 from .qm_log import qm_log
 from .nodes import resolve_workflow_name
 from .job_fields import apply_job_fields, read_job_fields
+from .batch_group import batch_mark, clean_group_id, submission_group_id
 from .promotion import promotion_color, workflow_block_color
 from .queue_metadata import prepare_queue_item, queue_metadata, rename_queue_item
 from .render_estimate import attach_render_estimates
@@ -201,6 +202,8 @@ class QM_Queue:
 
             # If called without parameters, return all three values
 
+            running = self._attach_running_ids(running)
+
             if return_meta:
                 return (
                     running,
@@ -364,8 +367,8 @@ class QM_Queue:
             # Add the item to the database
             write_query(
                 """
-                INSERT OR REPLACE INTO queue (prompt_id, number, name, workflow_id, prompt)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT OR REPLACE INTO queue (prompt_id, number, name, workflow_id, prompt, group_id)
+                VALUES (?, ?, ?, ?, ?, ?)
             """,
                 (
                     item[1],
@@ -373,6 +376,7 @@ class QM_Queue:
                     metadata["name"],
                     metadata["workflow_id"],
                     json.dumps(item),
+                    submission_group_id(item),
                 ),
             )
 
@@ -571,6 +575,32 @@ class QM_Queue:
             PromptServer.instance.queue_updated()
             return {"ids": moved_ids, "changed": True}
 
+    def _attach_running_ids(self, running):
+        """Give the running row its database id so a stored group mark can find it."""
+        if not running:
+            return running
+        prompt_ids = [item[1] for item in running if isinstance(item, (list, tuple)) and len(item) > 1]
+        if not prompt_ids:
+            return running
+        placeholders = ", ".join("?" for _ in prompt_ids)
+        rows = read_query(
+            f"SELECT id, prompt_id, group_id FROM queue WHERE prompt_id IN ({placeholders})",
+            tuple(prompt_ids),
+        )
+        by_prompt = {row["prompt_id"]: row for row in rows}
+        attached = []
+        for item in running:
+            extra = item[3] if len(item) > 3 and isinstance(item[3], dict) else None
+            row = by_prompt.get(item[1]) if len(item) > 1 else None
+            # Leave an ungrouped running job untouched. A group mark needs the database id.
+            if row is None or extra is None or not clean_group_id(row["group_id"]) or extra.get("db_id") == row["id"]:
+                attached.append(item)
+                continue
+            copied = dict(extra)
+            copied["db_id"] = row["id"]
+            attached.append((item[0], item[1], item[2], copied, *item[4:]))
+        return attached
+
     def workflow_color_map(self):
         """Same workflow id always maps to the same block colour."""
         with self.native_queue.mutex:
@@ -581,6 +611,22 @@ class QM_Queue:
             if color:
                 colors[str(row["id"])] = color
         return colors
+
+    def batch_group_map(self):
+        """Marks for pending, running, and archived jobs that were submitted together."""
+        with self.native_queue.mutex:
+            rows = read_query(
+                """
+                SELECT id, group_id FROM queue
+                WHERE status IN (0, 1, 3) AND group_id IS NOT NULL AND group_id != ''
+                """
+            )
+        marks = {}
+        for row in rows:
+            mark = batch_mark(row["group_id"])
+            if mark:
+                marks[str(row["id"])] = mark
+        return marks
 
     def promotion_map(self):
         """Colour pending jobs that have been moved earlier than the order they were queued."""
@@ -1035,14 +1081,15 @@ class QM_Queue:
                         metadata["name"],
                         metadata["workflow_id"],
                         json.dumps(item),
+                        submission_group_id(item),
                         status,
                     )
                 )
 
             total = write_many(
                 """
-                    INSERT OR IGNORE INTO queue (prompt_id, number, name, workflow_id, prompt, status)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT OR IGNORE INTO queue (prompt_id, number, name, workflow_id, prompt, group_id, status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 query_params,
             )

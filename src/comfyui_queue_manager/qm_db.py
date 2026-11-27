@@ -103,8 +103,13 @@ def init_schema():
     """)
 
     # Upgrade existing installations without changing their archive chronology.
-    if "archive_order" not in {row[1] for row in conn.execute("PRAGMA table_info(queue)")}:
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(queue)")}
+    if "archive_order" not in columns:
         conn.execute("ALTER TABLE queue ADD COLUMN archive_order INTEGER")
+        conn.commit()
+    # New submissions record a group id. Existing rows stay null.
+    if "group_id" not in columns:
+        conn.execute("ALTER TABLE queue ADD COLUMN group_id TEXT")
         conn.commit()
     conn.executescript("""
         CREATE INDEX IF NOT EXISTS idx_queue_archive_order

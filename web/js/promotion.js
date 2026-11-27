@@ -1,3 +1,5 @@
+import {paintBatchMark, setBatchGroups} from './batch-group.js';
+
 const COLORS = ["grey", "green", "orange", "red"];
 const TITLES = {
   grey: "In the order it was queued",
@@ -47,13 +49,15 @@ function scheduleRefresh() {
   setTimeout(async () => {
     refreshQueued = false;
     try {
-      const [promotionResponse, workflowResponse] = await Promise.all([
+      const [promotionResponse, workflowResponse, batchResponse] = await Promise.all([
         fetch("/queue_manager/promotion"),
         fetch("/queue_manager/workflow_colors"),
+        fetch("/queue_manager/batch_groups"),
       ]);
       if (!promotionResponse.ok || !workflowResponse.ok) return;
       colors = await promotionResponse.json();
       workflowColors = await workflowResponse.json();
+      setBatchGroups(batchResponse.ok ? await batchResponse.json() : {});
     } catch (error) {
       console.error("Could not read queue promotion colours:", error);
       return;
@@ -89,6 +93,7 @@ function paint(iframe) {
       }
     }
     paintWorkflowBlock(doc, row, id);
+    paintBatchMark(doc, row, id);
   });
   paintSelectionHint(doc);
 }

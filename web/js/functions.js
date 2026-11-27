@@ -1,6 +1,7 @@
 import {QueueManagerGalleryURL, QueueManagerOrigin, QueueManagerURL} from './config.js';
 import {settings} from './settings.js';
 import {installWorkflowNameInjection} from './workflow-name.js';
+import {installSubmissionGroups} from './batch-group.js';
 import {installQueueControls} from './toolbar.js';
 import {installJobFieldEditors} from './job-fields.js';
 import {bindJobProgress, installComfySkin, installJobProgress} from './job-progress.js';
@@ -222,6 +223,7 @@ export function registerSidebar() {
 }
 
 export function injectWorkflowName() {
+  installSubmissionGroups(app);
   installWorkflowNameInjection(app);
 }
 

@@ -30367,7 +30367,8 @@ function SplashScreen({ onClick }) {
         /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: "Colour a job when it has been moved ahead of the order it was queued." }),
         /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: "Give every job from the same workflow the same colour." }),
         /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: "Drag across several jobs, then drag a handle to move that group together." }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: "Show an estimated render time on a queued or archived job, taken from the latest finished run of the same workflow and duration. The first run stays blank." })
+        /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: "Show an estimated render time on a queued or archived job, taken from the latest finished run of the same workflow and duration. The first run stays blank." }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: "When several jobs are submitted in one batch, those new rows share a group mark. A single submission has no mark." })
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("br", {}),
