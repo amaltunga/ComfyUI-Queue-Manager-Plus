@@ -1,3 +1,5 @@
+import { queueStatsPresentation, readEstimate, renderQueueStats, summarizeQueue } from "./queue-stats.mjs";
+
 const state = {
   promptId: null,
   nodes: {},
@@ -5,6 +7,12 @@ const state = {
   nodeTotal: 0,
   loadedFor: null,
 };
+
+let jobsCache = [];
+let jobsLoaded = false;
+let estimateTimer = null;
+let estimateFetch = false;
+let estimateAgain = false;
 
 let painting = false;
 let paintQueued = false;
@@ -16,14 +24,24 @@ export function installJobProgress(app) {
   if (listening) return;
   listening = true;
 
+  const refreshEstimates = () => requestEstimateRefresh();
+  app.api.addEventListener("status", refreshEstimates);
+  app.api.addEventListener("queue-manager-queue-updated", refreshEstimates);
+  app.api.addEventListener("execution_success", refreshEstimates);
+  app.api.addEventListener("execution_error", refreshEstimates);
+  app.api.addEventListener("execution_interrupted", refreshEstimates);
+
   app.api.addEventListener("execution_start", (event) => {
     const promptId = event.detail?.prompt_id;
     if (!promptId) return;
     state.promptId = promptId;
     state.nodes = {};
     rememberWorkflow(promptId);
+    requestEstimateRefresh();
     schedulePaint();
   });
+
+  requestEstimateRefresh();
 
   app.api.addEventListener("progress_state", (event) => {
     const detail = event.detail || {};
@@ -94,12 +112,16 @@ function watchProgress(iframe) {
   if (!doc || !doc.body || doc.body.dataset.jobProgressWatch === "1") return;
   doc.body.dataset.jobProgressWatch = "1";
   const observer = new MutationObserver(() => {
+    if (painting) return;
+    if (!doc.querySelector(".queue-table tbody") && !doc.querySelector("tr.running")) return;
+    const onQueue = !!doc.querySelector(".route-queue");
     const running = doc.querySelector("tr.running");
     const stage = doc.querySelector("tr.qm-stage-row");
-    if (running && !stage && hasStages()) schedulePaint();
-    if (!running && stage) stage.remove();
+    if (!onQueue && stage) schedulePaint();
+    else if (onQueue && !stage) schedulePaint();
+    else if (running && stage && stage.previousElementSibling !== running) schedulePaint();
   });
-  observer.observe(doc.body, { childList: true, subtree: true });
+  observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   schedulePaint();
 }
 
@@ -151,14 +173,56 @@ function schedulePaint() {
   });
 }
 
+function requestEstimateRefresh() {
+  if (estimateTimer) clearTimeout(estimateTimer);
+  estimateTimer = setTimeout(() => {
+    estimateTimer = null;
+    loadEstimateJobs();
+  }, 200);
+}
+
+async function loadEstimateJobs() {
+  if (estimateFetch) {
+    estimateAgain = true;
+    return;
+  }
+  estimateFetch = true;
+  try {
+    const response = await fetch("/queue_manager/estimate_jobs");
+    if (!response.ok) return;
+    const data = await response.json();
+    const jobs = Array.isArray(data.jobs) ? data.jobs : [];
+    jobsCache = jobs.map((job) => ({
+      running: job?.running === true,
+      estimate: readEstimate(job?.estimate),
+    }));
+    jobsLoaded = true;
+    schedulePaint();
+  } catch (error) {
+    console.error("Could not read queue estimates:", error);
+  } finally {
+    estimateFetch = false;
+    if (estimateAgain) {
+      estimateAgain = false;
+      requestEstimateRefresh();
+    }
+  }
+}
+
 function paint() {
   if (painting) return;
   const iframe = document.querySelector(".comfyui-queue-manager iframe");
   const doc = iframe?.contentDocument;
-  if (!doc) return;
+  if (!doc?.body) return;
+  const onQueue = !!doc.querySelector(".route-queue");
   const running = doc.querySelector("tr.running");
   let row = doc.querySelector("tr.qm-stage-row");
-  if (!running || !hasStages()) {
+  if (!onQueue) {
+    row?.remove();
+    return;
+  }
+  const tbody = doc.querySelector(".queue-table tbody");
+  if (!running && !tbody) {
     row?.remove();
     return;
   }
@@ -167,54 +231,59 @@ function paint() {
     if (!row) {
       row = doc.createElement("tr");
       row.className = "qm-stage-row";
+      row.setAttribute("data-selection-ignore", "true");
       const cell = doc.createElement("td");
       cell.colSpan = 100;
       row.append(cell);
-      running.after(row);
     }
-    row.querySelector("td").replaceChildren(renderStages(doc));
+    if (running) running.after(row);
+    else tbody.prepend(row);
+    const presentation = queueStatsPresentation(summarizeQueue(jobsCache, currentRemaining()), { loaded: jobsLoaded });
+    row.querySelector("td").replaceChildren(renderQueueStats(doc, {
+      presentation,
+      progress: progressView(running),
+    }));
   } finally {
     painting = false;
   }
 }
 
-function renderStages(doc) {
-  const root = doc.createElement("div");
-  root.className = "qm-stages";
+function currentRemaining() {
+  if (!hasStages()) return 1;
   const entries = Object.values(state.nodes);
   const running = entries.filter((node) => node.state === "running");
   const finished = entries.filter((node) => node.state === "finished");
-  root.append(stageLine(doc, "Total", overallPercent(entries, finished.length, running), "total"));
-  for (const node of running) {
-    root.append(stageLine(doc, stageName(node), stagePercent(node), "running"));
-  }
-  if (finished.length) {
-    const names = finished.slice(-3).map(stageName).join(", ");
-    const done = doc.createElement("div");
-    done.className = "qm-stage-done";
-    done.textContent = finished.length === 1 ? `${names} done` : `${finished.length} stages done · ${names}`;
-    root.append(done);
-  }
-  return root;
+  return 1 - overallPercent(entries, finished.length, running) / 100;
 }
 
-function stageLine(doc, name, percent, kind) {
-  const line = doc.createElement("div");
-  line.className = `qm-stage ${kind}`;
-  const label = doc.createElement("span");
-  label.className = "qm-stage-name";
-  label.textContent = name;
-  label.title = name;
-  const value = doc.createElement("span");
-  value.className = "qm-stage-pct";
-  value.textContent = `${percent}%`;
-  const bar = doc.createElement("div");
-  bar.className = "qm-stage-bar";
-  const fill = doc.createElement("span");
-  fill.style.width = `${percent}%`;
-  bar.append(fill);
-  line.append(label, value, bar);
-  return line;
+function progressView(runningRow) {
+  if (runningRow && hasStages()) {
+    const entries = Object.values(state.nodes);
+    const running = entries.filter((node) => node.state === "running");
+    const finished = entries.filter((node) => node.state === "finished");
+    const lines = [
+      { name: "Total", percent: overallPercent(entries, finished.length, running), kind: "total" },
+    ];
+    for (const node of running) {
+      lines.push({ name: stageName(node), percent: stagePercent(node), kind: "running" });
+    }
+    let done = null;
+    if (finished.length) {
+      const names = finished.slice(-3).map(stageName).join(", ");
+      done = finished.length === 1 ? `${names} done` : `${finished.length} stages done · ${names}`;
+    }
+    return { lines, done };
+  }
+  if (!runningRow) {
+    return {
+      lines: [
+        { name: "Total", percent: 0, kind: "total" },
+        { name: "Idle", percent: 0, kind: "running" },
+      ],
+      done: "No job is running",
+    };
+  }
+  return { lines: [], done: null };
 }
 
 function overallPercent(entries, finishedCount, running) {

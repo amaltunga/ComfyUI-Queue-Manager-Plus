@@ -85,6 +85,10 @@ class QM_Server:
         async def get_batch_groups(request):
             return web.json_response(self.queue.batch_group_map())
 
+        @PromptServer.instance.routes.get("/queue_manager/estimate_jobs")
+        async def get_estimate_jobs(request):
+            return web.json_response({"jobs": self.queue.estimate_jobs()})
+
         @PromptServer.instance.routes.get("/queue_manager/promotion")
         async def get_promotion(request):
             return web.json_response(self.queue.promotion_map())

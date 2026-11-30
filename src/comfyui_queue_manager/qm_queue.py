@@ -601,6 +601,59 @@ class QM_Queue:
             attached.append((item[0], item[1], item[2], copied, *item[4:]))
         return attached
 
+    def estimate_jobs(self):
+        """Running job plus every waiting job, each with an estimate in seconds or None.
+
+        The live prompt is copied before an estimate is attached, so the number
+        stays on this response and off the executing job.
+        """
+        with self.native_queue.mutex:
+            running_items = self._attach_running_ids(list(self.native_queue.currently_running.values()))
+            running_ids = [item[1] for item in running_items if isinstance(item, (list, tuple)) and len(item) > 1]
+            workflow_ids = self._workflow_ids_for(running_ids)
+            running_copies = []
+            running_workflows = []
+            for item in running_items:
+                running_copies.append(_copy_prompt_item(item))
+                prompt_id = item[1] if isinstance(item, (list, tuple)) and len(item) > 1 else None
+                running_workflows.append(workflow_ids.get(prompt_id))
+            _attach_known_estimates(running_copies, running_workflows)
+
+            exclusion = ""
+            params = ()
+            if running_ids:
+                exclusion = f" AND prompt_id NOT IN ({', '.join('?' for _ in running_ids)})"
+                params = tuple(running_ids)
+            rows = read_query(
+                f"""
+                SELECT prompt, workflow_id
+                FROM queue
+                WHERE status = 0{exclusion}
+                ORDER BY number, id
+                """,
+                params,
+            )
+            pending_copies = []
+            pending_workflows = []
+            for row in rows:
+                pending_copies.append(_prompt_from_row(row["prompt"]))
+                pending_workflows.append(row["workflow_id"])
+            _attach_known_estimates(pending_copies, pending_workflows)
+
+        jobs = [{"running": True, "estimate": _estimate_seconds(item)} for item in running_copies]
+        jobs.extend({"running": False, "estimate": _estimate_seconds(item)} for item in pending_copies)
+        return jobs
+
+    def _workflow_ids_for(self, prompt_ids):
+        if not prompt_ids:
+            return {}
+        placeholders = ", ".join("?" for _ in prompt_ids)
+        rows = read_query(
+            f"SELECT prompt_id, workflow_id FROM queue WHERE prompt_id IN ({placeholders})",
+            tuple(prompt_ids),
+        )
+        return {row["prompt_id"]: row["workflow_id"] for row in rows}
+
     def workflow_color_map(self):
         """Same workflow id always maps to the same block colour."""
         with self.native_queue.mutex:
@@ -1266,3 +1319,42 @@ class QM_Queue:
         reveal_file(target_path)
 
         return target_path
+
+
+def _copy_prompt_item(item):
+    if not isinstance(item, (list, tuple)) or len(item) < 4 or not isinstance(item[3], dict):
+        return item
+    return (item[0], item[1], item[2], dict(item[3]), *item[4:])
+
+
+def _prompt_from_row(raw):
+    try:
+        item = json.loads(raw) if isinstance(raw, str) else raw
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(item, list) or len(item) < 4 or not isinstance(item[3], dict):
+        return None
+    return item
+
+
+def _attach_known_estimates(items, workflow_ids):
+    pairs = []
+    for item, workflow_id in zip(items, workflow_ids):
+        if not isinstance(workflow_id, str) or not workflow_id.strip():
+            continue
+        if not isinstance(item, (list, tuple)) or len(item) < 4 or not isinstance(item[3], dict):
+            continue
+        pairs.append((workflow_id, item))
+    if pairs:
+        attach_render_estimates(pairs)
+
+
+def _estimate_seconds(item):
+    if not isinstance(item, (list, tuple)) or len(item) < 4 or not isinstance(item[3], dict):
+        return None
+    value = item[3].get("estimated_time")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if value < 0 or value != value:
+        return None
+    return float(value)

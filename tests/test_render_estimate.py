@@ -220,3 +220,26 @@ def test_a_later_finish_replaces_the_cached_estimate(estimate_queue):
     assert listed(estimate_queue, "queue")[0][3]["estimated_time"] == 10
     store(studio_job(3, prompt="a yellow bicycle on a grey studio floor", duration=4), "studio-still", 2, "2026-11-16 10:10:00", 18)
     assert listed(estimate_queue, "queue")[0][3]["estimated_time"] == 18
+
+
+def test_estimate_jobs_covers_running_and_waiting_without_touching_the_live_prompt(estimate_queue):
+    store(studio_job(1, duration=4), "studio-still", 2, "2026-11-16 10:00:00", 10)
+    running = studio_job(9, duration=4)
+    store(running, "studio-still", 0, "2026-11-16 13:00:00")
+    store(studio_job(10, prompt="a green bottle on a shelf", duration=8), "studio-still", 0, "2026-11-16 13:00:01")
+    store(
+        studio_job(11, workflow_id="street-scene", prompt="sunlight through a tall window", duration=8, name="Street scene"),
+        "street-scene",
+        0,
+        "2026-11-16 13:00:02",
+    )
+    store(studio_job(12, duration=4), "studio-still", 3, "2026-11-16 13:00:03")
+    live = tuple(running)
+    estimate_queue.native_queue.currently_running[1] = live
+
+    assert estimate_queue.estimate_jobs() == [
+        {"running": True, "estimate": 10.0},
+        {"running": False, "estimate": None},
+        {"running": False, "estimate": None},
+    ]
+    assert "estimated_time" not in live[3]
