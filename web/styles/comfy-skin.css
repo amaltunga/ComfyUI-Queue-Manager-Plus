@@ -269,6 +269,11 @@ td.name {
 }
 
 .qm-promotion.green { background: #3dcc6e; }
+
+header.header.qm-home-highlight {
+  background: #1f8a4c !important;
+  color: #ffffff !important;
+}
 .qm-promotion.orange { background: #f0a202; }
 .qm-promotion.red { background: #e5484d; }
 

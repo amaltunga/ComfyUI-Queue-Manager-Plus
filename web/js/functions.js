@@ -5,6 +5,7 @@ import {installSubmissionGroups} from './batch-group.js';
 import {installQueueControls} from './toolbar.js';
 import {installJobFieldEditors} from './job-fields.js';
 import {bindJobProgress, installComfySkin, installJobProgress} from './job-progress.js';
+import {installHomeHighlight} from './home-highlight.mjs';
 import {bindPromotion, installPromotion} from './promotion.js';
 
 import { app } from '../../../scripts/app.js';
@@ -68,6 +69,7 @@ function loadManagerStyles() {
  */
 export function handleAPIEvents() {
     installJobProgress(app);
+    installHomeHighlight(app);
     installPromotion(app);
 
     app.api.addEventListener("status", function (e) {
