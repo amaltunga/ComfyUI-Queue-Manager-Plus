@@ -26,6 +26,18 @@ Drag the handle on **Window light** and drop it above **Rain street**. The queue
 
 Open **Edit** on **Red bike**. Change the prompt to `a yellow bicycle on a grey studio floor` and the duration from 4 seconds to 5. **Rain street** has no duration control, so Edit shows the prompt only. Sampler settings, the checkpoint, and the negative prompt are left alone.
 
+### Edited jobs
+
+After you save a change, the **Edit** button on that job turns green and its tooltip reads "Edited". It stays green after a reload. Changing the prompt back to the text the job was queued with turns it grey again. **Red bike** is green after its prompt becomes `a yellow bicycle on a grey studio floor`, and grey again if you type back `a red bicycle on a grey studio floor`.
+
+### Apply this edit to similar jobs
+
+When saving finds other jobs the same change would fit, the editor shows **Apply this edit to similar jobs** with a count. The match is exact: the same workflow, and the same original value in the same place. After **Red bike** changes from `a red bicycle on a grey studio floor` to `a yellow bicycle on a grey studio floor`, only other **Studio still** jobs that still hold the red bicycle prompt are listed. **Blue kettle** has a different prompt and **Rain street** is another workflow, so neither is listed.
+
+The list shows each job with a short preview, pending jobs and archived ones. Use **Select all** or **None**, or tick jobs one by one. The confirm button counts the ticked jobs, for example **Apply to 2 jobs**. Only that one change is made, so a job's other prompt, duration and sampler settings stay as they were. The running job is skipped. Each job that changed gets a green **Edit** button. A message at the bottom right has one **Undo** that puts the old value back on every job just changed and clears their green buttons, unless a job was also edited by hand before.
+
+A change to a duration, or to a plain number or text setting such as a seed, is offered in the same way.
+
 ### Progress while a job runs
 
 While **Red bike** is running, a line under that row shows the total progress and the stage in progress. For example: Total 40%, Sampler 60%. Finished stages are listed by name.

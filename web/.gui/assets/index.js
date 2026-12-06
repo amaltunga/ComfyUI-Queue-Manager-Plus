@@ -30353,16 +30353,18 @@ function SplashScreen({ onClick }) {
     /* @__PURE__ */ jsxRuntimeExports.jsx(Button, { className: "close", onClick, children: /* @__PURE__ */ jsxRuntimeExports.jsx(CloseSharpIcon, {}) }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "splash-content", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: "QUEUE MANAGER PLUS" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("h4", { className: "sub", children: "Version: v0.2.1" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h4", { className: "sub", children: "Version: v0.3.0" }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("h4", { className: "sub", children: [
-        "Released: 18",
+        "Released: 6",
         /* @__PURE__ */ jsxRuntimeExports.jsx("sup", { children: "th" }),
-        " October 2026"
+        " December 2026"
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "What it does" }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Keeps a queue of ComfyUI jobs so you can reorder them, pause the queue, archive jobs for later, and edit a job before it runs." }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("ul", { className: "list-disc pl-5 space-y-1", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: "Edit the prompt, and the duration when the workflow has one, on a queued or archived job." }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: "The Edit button turns green on an edited job, and grey again if the edit is reverted to the original." }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: "Apply an edit to similar jobs: the same workflow and the same original value. Choose the jobs from a list, and undo it in one step." }),
         /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: "Show how far the current job has got, including the stage that is running." }),
         /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: "Colour a job when it has been moved ahead of the order it was queued." }),
         /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: "Give every job from the same workflow the same colour." }),
