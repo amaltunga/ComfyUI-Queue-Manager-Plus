@@ -1,4 +1,42 @@
+import { buttonStyle, fieldStyle, heading, label, message } from "./dialog-style.js";
+import { changeSummary, fetchSimilar, openSimilarDialog } from "./similar-edits.js";
+
 const EDITOR_ID = "qm-job-fields-editor";
+const EDIT_TITLE = "Edit prompt and duration";
+const EDITED_TITLE = "Edited. Click to edit prompt and duration.";
+
+let edited = {};
+
+export function setEditedJobs(next) {
+  edited = next && typeof next === "object" ? next : {};
+}
+
+export function paintEditButton(row, id) {
+  const button = row.querySelector(".job-fields-edit");
+  if (!button) return;
+  const isEdited = edited[id] === true;
+  button.classList.toggle("qm-edited", isEdited);
+  button.title = isEdited ? EDITED_TITLE : EDIT_TITLE;
+}
+
+function repaintEditButtons() {
+  document.querySelectorAll(".comfyui-queue-manager iframe").forEach((iframe) => {
+    iframe.contentDocument?.querySelectorAll("tr[data-reorder-id]").forEach((row) => {
+      paintEditButton(row, row.getAttribute("data-reorder-id"));
+    });
+  });
+}
+
+async function refreshEdited() {
+  try {
+    const response = await fetch("/queue_manager/edited");
+    if (!response.ok) return;
+    setEditedJobs(await response.json());
+    repaintEditButtons();
+  } catch (error) {
+    console.error("Could not read edited jobs:", error);
+  }
+}
 
 export function installJobFieldEditors(iframe) {
   if (!iframe || iframe.dataset.jobFieldsInstalled === "1") return;
@@ -22,7 +60,7 @@ function watchQueueRows(iframe) {
       button.type = "button";
       button.className = "blue-button shiny-button job-fields-edit";
       button.textContent = "Edit";
-      button.title = "Edit prompt and duration";
+      button.title = EDIT_TITLE;
       button.setAttribute("data-selection-ignore", "true");
       button.addEventListener("click", (event) => {
         event.preventDefault();
@@ -30,6 +68,7 @@ function watchQueueRows(iframe) {
         openEditor(dbId);
       });
       actions.insertBefore(button, actions.firstChild);
+      paintEditButton(row, dbId);
     });
   };
   const observer = new MutationObserver(addButtons);
@@ -145,12 +184,62 @@ async function openEditor(dbId) {
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || `Save failed (${response.status})`);
-      closeEditor();
+      refreshEdited();
+      await offerSimilar(panel, dbId, body.changes);
     } catch (error) {
       status.textContent = error.message || "Save failed";
       save.disabled = false;
     }
   });
+}
+
+async function offerSimilar(panel, dbId, changes) {
+  if (!Array.isArray(changes) || !changes.length) {
+    closeEditor();
+    return;
+  }
+  panel.innerHTML = "";
+  panel.append(heading("Saved"), message("Checking for similar jobs…"));
+  let offers = [];
+  try {
+    const found = await Promise.all(changes.map((change) => fetchSimilar(dbId, change)));
+    offers = found.filter((offer) => offer.jobs.length > 0);
+  } catch (error) {
+    console.error("Could not look for similar jobs:", error);
+  }
+  if (!offers.length) {
+    closeEditor();
+    return;
+  }
+
+  panel.innerHTML = "";
+  panel.append(heading("Saved"));
+  offers.forEach((offer) => {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;flex-direction:column;gap:6px";
+    const summary = message(changeSummary(offer.change));
+    summary.style.opacity = "0.8";
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.className = "qm-similar-offer";
+    apply.textContent = `Apply this edit to similar jobs (${offer.jobs.length})`;
+    apply.style.cssText = buttonStyle("#2f9e44") + ";align-self:flex-start";
+    apply.addEventListener("click", () => {
+      closeEditor();
+      openSimilarDialog({
+        sourceId: dbId,
+        change: offer.change,
+        jobs: offer.jobs,
+        onChanged: refreshEdited,
+      });
+    });
+    row.append(summary, apply);
+    panel.append(row);
+  });
+  const actions = document.createElement("div");
+  actions.style.cssText = "display:flex;gap:8px;justify-content:flex-end";
+  actions.append(closeButton());
+  panel.append(actions);
 }
 
 function closeEditor() {
@@ -160,28 +249,6 @@ function closeEditor() {
   overlay.remove();
 }
 
-function heading(text) {
-  const node = document.createElement("div");
-  node.textContent = text;
-  node.style.cssText = "font-weight:600";
-  return node;
-}
-
-function label(text) {
-  const node = document.createElement("label");
-  node.textContent = text;
-  node.style.cssText = "font-size:12px;opacity:0.8";
-  return node;
-}
-
-function message(text) {
-  const node = document.createElement("div");
-  node.className = "qm-job-status";
-  node.textContent = text;
-  node.style.cssText = "min-height:1.2em;font-size:13px";
-  return node;
-}
-
 function closeButton() {
   const button = document.createElement("button");
   button.type = "button";
@@ -189,28 +256,4 @@ function closeButton() {
   button.style.cssText = buttonStyle("transparent");
   button.addEventListener("click", closeEditor);
   return button;
-}
-
-function fieldStyle() {
-  return [
-    "width:100%",
-    "box-sizing:border-box",
-    "background:#111",
-    "color:inherit",
-    "border:1px solid rgba(255,255,255,0.2)",
-    "border-radius:6px",
-    "padding:8px",
-    "font:inherit",
-  ].join(";");
-}
-
-function buttonStyle(background) {
-  return [
-    "background:" + background,
-    "color:inherit",
-    "border:1px solid rgba(255,255,255,0.25)",
-    "border-radius:6px",
-    "padding:6px 12px",
-    "cursor:pointer",
-  ].join(";");
 }

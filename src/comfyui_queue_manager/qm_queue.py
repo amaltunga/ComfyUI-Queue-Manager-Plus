@@ -13,6 +13,7 @@ from .helpers import reveal_file
 from .qm_db import get_conn, read_query, read_single, write_query, write_many
 from .qm_log import qm_log
 from .nodes import resolve_workflow_name
+from .job_edits import apply_change, clean_change, describe_changes, diff_graphs, fits, is_edited, preview, record_edits, snapshot
 from .job_fields import apply_job_fields, read_job_fields
 from .batch_group import batch_mark, clean_group_id, submission_group_id
 from .promotion import promotion_color, workflow_block_color
@@ -659,21 +660,108 @@ class QM_Queue:
                 kwargs["duration"] = duration
             if not kwargs:
                 raise ValueError("Nothing to update")
+            before = snapshot(item)
             updated = apply_job_fields(item, **kwargs)
-            for native in self.native_queue.queue:
-                if native[1] == row["prompt_id"]:
-                    apply_job_fields(native, **kwargs)
-                    break
-            stored = json.dumps(item)
+            changes = diff_graphs(before, item[2])
+            record_edits(item, changes)
+            native = self._native_item(row["prompt_id"])
+            if native is not None:
+                apply_job_fields(native, **kwargs)
+                record_edits(native, changes)
             with get_conn():
-                write_query("UPDATE queue SET prompt = ? WHERE id = ?", (stored, db_id), False)
-                write_query(
-                    "UPDATE queue SET updated_at = ? WHERE id = ? AND updated_at != ?",
-                    (row["updated_at"], db_id, row["updated_at"]),
-                    False,
-                )
+                self._store_item(db_id, item, row["updated_at"])
             PromptServer.instance.send_sync("queue-manager-queue-updated", {"edited": db_id})
-            return updated
+            return {**updated, "edited": is_edited(item), "changes": describe_changes(item, changes)}
+
+    def _native_item(self, prompt_id):
+        for native in self.native_queue.queue:
+            if native[1] == prompt_id:
+                return native
+        return None
+
+    def _store_item(self, db_id, item, updated_at):
+        """Save an edited job without moving it in time-ordered lists."""
+        write_query("UPDATE queue SET prompt = ?, edited = ? WHERE id = ?", (json.dumps(item), int(is_edited(item)), db_id), False)
+        write_query("UPDATE queue SET updated_at = ? WHERE id = ? AND updated_at != ?", (updated_at, db_id, updated_at), False)
+
+    def edited_map(self):
+        """Pending and archived jobs whose prompt or duration differs from what was queued."""
+        with self.native_queue.mutex:
+            rows = read_query("SELECT id FROM queue WHERE edited = 1 AND status IN (0, 3)")
+        return {str(row["id"]): True for row in rows}
+
+    def _similar_rows(self, db_id, ids=None):
+        """Pending and archived rows of the source job's workflow, never the running job.
+
+        Passing ids limits the rows to those jobs and skips the workflow check, so an undo still works
+        after the job it started from has been deleted."""
+        columns = "id, prompt_id, number, name, status, prompt, updated_at"
+        if ids is not None:
+            marks = ", ".join("?" for _ in ids)
+            rows = read_query(f"SELECT {columns} FROM queue WHERE id IN ({marks}) AND status IN (0, 3) ORDER BY status, number, id", tuple(ids))
+        else:
+            row = read_single("SELECT id, workflow_id FROM queue WHERE id = ?", (db_id,))
+            if row is None:
+                raise LookupError("Queue item no longer exists")
+            if not row["workflow_id"]:
+                return []
+            rows = read_query(
+                f"SELECT {columns} FROM queue WHERE workflow_id = ? AND id != ? AND status IN (0, 3) ORDER BY status, number, id",
+                (row["workflow_id"], db_id),
+            )
+        running = {item[1] for item in self.native_queue.currently_running.values()}
+        return [other for other in rows if other["prompt_id"] not in running]
+
+    def similar_jobs(self, db_id, change):
+        """Queued jobs of the same workflow that still hold the value this edit replaced."""
+        if type(db_id) is not int or db_id < 1:
+            raise ValueError("Invalid queue item ID")
+        change = clean_change(change)
+        with self.native_queue.mutex:
+            jobs = []
+            for other in self._similar_rows(db_id):
+                item = json.loads(other["prompt"])
+                if fits(item, change):
+                    jobs.append(
+                        {
+                            "id": other["id"],
+                            "name": other["name"] or "",
+                            "number": other["number"],
+                            "archived": other["status"] == 3,
+                            "preview": preview(item, change),
+                        }
+                    )
+            return {"change": change, "jobs": jobs}
+
+    def apply_edit_to_jobs(self, db_id, change, ids, undo=False):
+        """Make one edit on the chosen similar jobs, or put the old value back on them."""
+        if type(db_id) is not int or db_id < 1:
+            raise ValueError("Invalid queue item ID")
+        if not isinstance(ids, list) or not 1 <= len(ids) <= 500 or any(type(item) is not int or item <= 0 for item in ids):
+            raise ValueError("Choose between 1 and 500 jobs")
+        change = clean_change(change)
+        expect = "to" if undo else "from"
+        with self.native_queue.mutex:
+            eligible = {other["id"]: other for other in self._similar_rows(db_id, ids if undo else None)}
+            changed, skipped = [], []
+            with get_conn():
+                for job_id in dict.fromkeys(ids):
+                    other = eligible.get(job_id)
+                    item = json.loads(other["prompt"]) if other is not None else None
+                    if item is None or not fits(item, change, expect):
+                        skipped.append(job_id)
+                        continue
+                    if len(item) < 6:
+                        item.append({})
+                    apply_change(item, change, undo)
+                    native = self._native_item(other["prompt_id"])
+                    if native is not None:
+                        apply_change(native, change, undo)
+                    self._store_item(job_id, item, other["updated_at"])
+                    changed.append(job_id)
+            if changed:
+                PromptServer.instance.send_sync("queue-manager-queue-updated", {"edited": changed})
+            return {"changed": changed, "skipped": skipped}
 
     def _editable_row(self, db_id):
         if type(db_id) is not int or db_id < 1:
@@ -1082,14 +1170,15 @@ class QM_Queue:
                         metadata["workflow_id"],
                         json.dumps(item),
                         submission_group_id(item),
+                        int(is_edited(item)),
                         status,
                     )
                 )
 
             total = write_many(
                 """
-                    INSERT OR IGNORE INTO queue (prompt_id, number, name, workflow_id, prompt, group_id, status)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    INSERT OR IGNORE INTO queue (prompt_id, number, name, workflow_id, prompt, group_id, edited, status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 query_params,
             )

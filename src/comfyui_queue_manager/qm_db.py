@@ -111,6 +111,10 @@ def init_schema():
     if "group_id" not in columns:
         conn.execute("ALTER TABLE queue ADD COLUMN group_id TEXT")
         conn.commit()
+    # Set while a pending or archived job differs from the prompt and duration it was queued with.
+    if "edited" not in columns:
+        conn.execute("ALTER TABLE queue ADD COLUMN edited INTEGER DEFAULT 0")
+        conn.commit()
     conn.executescript("""
         CREATE INDEX IF NOT EXISTS idx_queue_archive_order
             ON queue(archive_order IS NULL, archive_order, updated_at, number, id)

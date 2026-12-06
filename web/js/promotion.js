@@ -1,4 +1,5 @@
 import {paintBatchMark, setBatchGroups} from './batch-group.js';
+import {paintEditButton, setEditedJobs} from './job-fields.js';
 
 const COLORS = ["grey", "green", "orange", "red"];
 const TITLES = {
@@ -49,15 +50,17 @@ function scheduleRefresh() {
   setTimeout(async () => {
     refreshQueued = false;
     try {
-      const [promotionResponse, workflowResponse, batchResponse] = await Promise.all([
+      const [promotionResponse, workflowResponse, batchResponse, editedResponse] = await Promise.all([
         fetch("/queue_manager/promotion"),
         fetch("/queue_manager/workflow_colors"),
         fetch("/queue_manager/batch_groups"),
+        fetch("/queue_manager/edited"),
       ]);
       if (!promotionResponse.ok || !workflowResponse.ok) return;
       colors = await promotionResponse.json();
       workflowColors = await workflowResponse.json();
       setBatchGroups(batchResponse.ok ? await batchResponse.json() : {});
+      setEditedJobs(editedResponse.ok ? await editedResponse.json() : {});
     } catch (error) {
       console.error("Could not read queue promotion colours:", error);
       return;
@@ -94,6 +97,7 @@ function paint(iframe) {
     }
     paintWorkflowBlock(doc, row, id);
     paintBatchMark(doc, row, id);
+    paintEditButton(row, id);
   });
   paintSelectionHint(doc);
 }

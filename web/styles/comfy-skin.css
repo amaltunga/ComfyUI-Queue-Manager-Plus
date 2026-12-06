@@ -189,3 +189,11 @@ td.name {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.shiny-button.job-fields-edit.qm-edited,
+.shiny-button.job-fields-edit.qm-edited:hover,
+.shiny-button.job-fields-edit.qm-edited:active {
+  background: #2f9e44 !important;
+  border-color: #51cf66 !important;
+  color: #fff !important;
+}
