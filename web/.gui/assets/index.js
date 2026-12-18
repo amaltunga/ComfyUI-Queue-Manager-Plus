@@ -30355,7 +30355,7 @@ function SplashScreen({ onClick }) {
       /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: "QUEUE MANAGER PLUS" }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("h4", { className: "sub", children: "Version: v0.3.0" }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("h4", { className: "sub", children: [
-        "Released: 6",
+        "Released: 18",
         /* @__PURE__ */ jsxRuntimeExports.jsx("sup", { children: "th" }),
         " December 2026"
       ] }),

@@ -10,7 +10,7 @@ export function SplashScreen({onClick}) {
       <div className="splash-content">
         <h1>QUEUE MANAGER PLUS</h1>
         <h4 className={"sub"}>Version: v0.3.0</h4>
-        <h4 className={"sub"}>Released: 6<sup>th</sup> December 2026</h4>
+        <h4 className={"sub"}>Released: 18<sup>th</sup> December 2026</h4>
         <h2>What it does</h2>
         <p>Keeps a queue of ComfyUI jobs so you can reorder them, pause the queue, archive jobs for later, and edit a job before it runs.</p>
         <ul className="list-disc pl-5 space-y-1">
