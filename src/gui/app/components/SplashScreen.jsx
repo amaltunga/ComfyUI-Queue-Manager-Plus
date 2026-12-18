@@ -9,12 +9,14 @@ export function SplashScreen({onClick}) {
       </Button>
       <div className="splash-content">
         <h1>QUEUE MANAGER PLUS</h1>
-        <h4 className={"sub"}>Version: v0.2.1</h4>
-        <h4 className={"sub"}>Released: 18<sup>th</sup> October 2026</h4>
+        <h4 className={"sub"}>Version: v0.3.0</h4>
+        <h4 className={"sub"}>Released: 6<sup>th</sup> December 2026</h4>
         <h2>What it does</h2>
         <p>Keeps a queue of ComfyUI jobs so you can reorder them, pause the queue, archive jobs for later, and edit a job before it runs.</p>
         <ul className="list-disc pl-5 space-y-1">
           <li>Edit the prompt, and the duration when the workflow has one, on a queued or archived job.</li>
+          <li>The Edit button turns green on an edited job, and grey again if the edit is reverted to the original.</li>
+          <li>Apply an edit to similar jobs: the same workflow and the same original value. Choose the jobs from a list, and undo it in one step.</li>
           <li>Show how far the current job has got, including the stage that is running.</li>
           <li>Colour a job when it has been moved ahead of the order it was queued.</li>
           <li>Give every job from the same workflow the same colour.</li>

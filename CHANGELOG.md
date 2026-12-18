@@ -1,5 +1,20 @@
 # Release Notes
 
+## v0.3.0
+
+_Dec 6, 2026_
+
+### Enhancements
+
+- The **Edit** button turns green on a job whose prompt or duration was edited, with the tooltip "Edited". It stays green across reloads and turns grey again when the edit is reverted to the original.
+- **Apply this edit to similar jobs.** After saving an edit, apply exactly that one change to other pending or archived jobs of the same workflow that still hold the same original value. Pick the jobs from a checklist, then undo the whole apply in one step. The running job is skipped.
+- Edit a pending or archived job's prompt, and its duration when the workflow has one.
+- Show the progress and the running stage of the current job.
+- Colour a pending job by how far it moved ahead of its queued order, and give each workflow its own colour.
+- Drag across several jobs, then move that group together.
+- Show an estimated render time on pending and archived jobs from the latest finished run.
+- Mark jobs submitted together in one Queue action with a shared group mark.
+
 ## v0.2.1
 
 _Oct 18, 2026_

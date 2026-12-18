@@ -39,6 +39,40 @@ def apply_job_fields(item, prompt=_MISSING, duration=_MISSING):
     return read_job_fields(item)
 
 
+def field_label(item, node_id, key):
+    """Short name for an input: Prompt, Duration, or the node title and input name."""
+    graph, nodes, _workflow = _parts(item)
+    located = _locate_prompt(graph, nodes)
+    if located is not None and located == (str(node_id), key):
+        return "Prompt"
+    duration = _duration_node(nodes)
+    if duration is not None and str(duration.get("id")) == str(node_id) and key == "value":
+        return "Duration"
+    ui_node = _ui_nodes(nodes).get(str(node_id)) or {}
+    api_node = _api_node(graph, node_id) or {}
+    title = ui_node.get("title") or api_node.get("class_type") or f"Node {node_id}"
+    return f"{title} {key}"
+
+
+def write_input(item, node_id, key, value):
+    """Set one plain input on the saved graph and keep the saved workflow widgets in step."""
+    graph, nodes, workflow = _parts(item)
+    api_node = _api_node(graph, node_id)
+    if api_node is None or not isinstance(api_node.get("inputs"), dict) or key not in api_node["inputs"]:
+        raise ValueError("That setting is not in this queued job")
+    if _is_link(api_node["inputs"][key]):
+        raise ValueError("That setting is linked to another node and cannot be edited here")
+    previous = api_node["inputs"][key]
+    api_node["inputs"][key] = value
+    ui_node = _ui_nodes(nodes).get(str(node_id))
+    index = _widget_index(ui_node, key) if ui_node is not None else None
+    if index is not None and _widget(ui_node, index) == previous:
+        _set_widget(ui_node, index, value)
+    duration = _duration_node(nodes)
+    if duration is not None and str(duration.get("id")) == str(node_id) and key == "value" and _number_value(value) is not None:
+        _sync_builder_duration(workflow, value)
+
+
 def _parts(item):
     graph = item[2] if len(item) > 2 and isinstance(item[2], dict) else {}
     extra = item[3] if len(item) > 3 and isinstance(item[3], dict) else {}

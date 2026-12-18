@@ -129,6 +129,35 @@ class QM_Server:
                 return web.json_response({"error": str(error)}, status=409)
             return web.json_response(updated)
 
+        @PromptServer.instance.routes.get("/queue_manager/edited")
+        async def get_edited(request):
+            return web.json_response(self.queue.edited_map())
+
+        @PromptServer.instance.routes.post("/queue_manager/similar_jobs")
+        async def post_similar_jobs(request):
+            data = await requestJson(request)
+            if not isinstance(data, dict):
+                return web.json_response({"error": "Expected a JSON object"}, status=400)
+            try:
+                return web.json_response(self.queue.similar_jobs(data.get("id"), data.get("change")))
+            except ValueError as error:
+                return web.json_response({"error": str(error)}, status=400)
+            except LookupError as error:
+                return web.json_response({"error": str(error)}, status=404)
+
+        @PromptServer.instance.routes.post("/queue_manager/apply_edit")
+        async def post_apply_edit(request):
+            data = await requestJson(request)
+            if not isinstance(data, dict):
+                return web.json_response({"error": "Expected a JSON object"}, status=400)
+            try:
+                result = self.queue.apply_edit_to_jobs(data.get("id"), data.get("change"), data.get("ids"), data.get("undo") is True)
+            except ValueError as error:
+                return web.json_response({"error": str(error)}, status=400)
+            except LookupError as error:
+                return web.json_response({"error": str(error)}, status=404)
+            return web.json_response(result)
+
         @PromptServer.instance.routes.post("/queue_manager/rename")
         async def rename_item(request):
             json_data = await requestJson(request)
